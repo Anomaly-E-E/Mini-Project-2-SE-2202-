@@ -1,0 +1,45 @@
+body {
+    font-family: Monaco;
+    margin: 20px;
+}
+
+#main {
+    display: flex;
+    gap: 20px;
+}
+
+#courseList {
+    width: 250px;
+    border: 1px solid #000000;
+    padding: 10px;
+    height: 490px;
+    overflow-y: auto;
+}
+
+.course-item {
+    padding: 8px;
+    border: 1px solid #000000;
+    margin-bottom: 5px;
+    cursor: pointer;
+    background: #9e72b8;
+}
+
+.course-item:hover {
+    background: #e6e6e6;
+}
+
+#courseDetails {
+    width: 65%;
+    padding: 10px;
+    border: 1px solid #ccc;
+    background: #fafafa;
+}
+
+label {
+    margin-right: 20px;
+}
+
+.error {
+    color: red;
+    font-weight: bold;
+}

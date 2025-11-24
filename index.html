@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-10">
+  <title>Course Browser</title>
+  <style>
+    body { font-family: Monaco; margin: 24px; background-color: #f4eff8; }
+    #mainPanel { display: flex; gap: 12px; }
+    #courseSidebar { width: 600px; border: 1px solid #301a41; padding: 12px; height: 500px; overflow-y: auto; }
+    .courseBlock { padding: 9px; border: 1px solid #301a41; margin-bottom: 7px; cursor: pointer; background: #a489bb; }
+    #courseDetails { flex-grow: 1; border: 1px solid #301a41; padding: 24px; background: #cfc0de; }
+    .warningMsg { color: red; font-weight: bold; }
+  </style>
+</head>
+<body>
+
+<h1 style="text-align:center;">COURSE EXPLORER</h1>
+
+<h3>Load Courses (JSON)</h3>
+<input type="file" id="courseFileInput">
+<p id="warningText" class="warningMsg"></p>
+
+<h3>Sort and Filter</h3>
+<div>
+  Department: <select id="deptSelect"></select>
+  Level: <select id="levelSelect"></select>
+  Credits: <select id="creditSelect"></select>
+  Professor: <select id="profSelect"></select>
+  Sort By: <select id="sortOrderSelect">
+    <option value="none">None</option>
+    <option value="idAsc">ID (A–Z)</option>
+    <option value="idDesc">ID (Z–A)</option>
+    <option value="titleAsc">Title (A–Z)</option>
+    <option value="titleDesc">Title (Z–A)</option>
+    <option value="semFirst">Semester (Earliest)</option>
+    <option value="semLast">Semester (Latest)</option>
+  </select>
+</div>
+<br>
+
+<div id="mainPanel">
+  <div id="courseSidebar"></div>
+  <div id="courseDetails">Pick a course item for info.</div>
+</div>
+
+<script>
+  // Holds all loaded courses and current list
+  let fullCourseList = [];
+  let displayedCourses = [];
+
+  // Determines if course value matches filter selection
+  function matchSelected(value, filterKey) {
+    const selected = document.getElementById(filterKey).value;
+    return selected === 'All' || selected == value;
+  }
+
+  // Helper: Populate a dropdown menu from values
+  function createDropdown(elementId, choices) {
+    const selectElem = document.getElementById(elementId);
+    selectElem.innerHTML = '<option value="All">All</option>';
+    choices.forEach(choice => {
+      const optionElem = document.createElement('option');
+      optionElem.value = choice;
+      optionElem.textContent = choice;
+      selectElem.appendChild(optionElem);
+    });
+  }
+
+  // Build dropdowns for filtering
+  function buildFilterOptions() {
+    createDropdown('deptSelect', [...new Set(fullCourseList.map(c => c.dept))]);
+    createDropdown('levelSelect', [...new Set(fullCourseList.map(c => c.courseLevel))]);
+    createDropdown('creditSelect', [...new Set(fullCourseList.map(c => c.creditVal))]);
+    createDropdown('profSelect', [...new Set(fullCourseList.map(c => c.profName))]);
+
+    document.querySelectorAll('select').forEach(select => 
+      select.addEventListener('change', handleFiltering)
+    );
+  }
+
+  // Renders the left sidebar with course IDs
+  function showCourseSidebar() {
+    const sidebarElem = document.getElementById('courseSidebar');
+    sidebarElem.innerHTML = '';
+
+    displayedCourses.forEach(course => {
+      const courseDiv = document.createElement('div');
+      courseDiv.className = 'courseBlock';
+      courseDiv.textContent = course.courseId;
+      courseDiv.onclick = () => {
+        document.getElementById('courseDetails').innerHTML = course.buildDetailHTML();
+      };
+      sidebarElem.appendChild(courseDiv);
+    });
+  }
+
+  // Apply chosen filters and sorting
+  function handleFiltering() {
+    displayedCourses = fullCourseList.filter(c =>
+      matchSelected(c.dept, 'deptSelect') &&
+      matchSelected(c.courseLevel, 'levelSelect') &&
+      matchSelected(c.creditVal, 'creditSelect') &&
+      matchSelected(c.profName, 'profSelect')
+    );
+    sortCourses();
+    showCourseSidebar();
+  }
+
+  // Reorder courses based on sort selection
+  function sortCourses() {
+    const currentSort = document.getElementById('sortOrderSelect').value;
+
+    // Parse semester string into sortable number
+    const getSemesterIndex = semStr => {
+      const [season, yr] = semStr.split(' ');
+      const ordering = { Winter: 1, Spring: 2, Summer: 3, Fall: 4 };
+      return Number(yr) * 10 + (ordering[season] || 0);
+    };
+
+    if (currentSort === 'idAsc') displayedCourses.sort((a, b) => a.courseId.localeCompare(b.courseId));
+    else if (currentSort === 'idDesc') displayedCourses.sort((a, b) => b.courseId.localeCompare(a.courseId));
+    else if (currentSort === 'titleAsc') displayedCourses.sort((a, b) => a.courseTitle.localeCompare(b.courseTitle));
+    else if (currentSort === 'titleDesc') displayedCourses.sort((a, b) => b.courseTitle.localeCompare(a.courseTitle));
+    else if (currentSort === 'semFirst') displayedCourses.sort((a, b) => getSemesterIndex(a.semesterTerm) - getSemesterIndex(b.semesterTerm));
+    else if (currentSort === 'semLast') displayedCourses.sort((a, b) => getSemesterIndex(b.semesterTerm) - getSemesterIndex(a.semesterTerm));
+  }
+
+  // Handle importing of JSON course data
+  document.getElementById('courseFileInput').addEventListener('change', function(event) {
+    const importedFile = event.target.files[0];
+    const fileParser = new FileReader();
+
+    fileParser.onload = function() {
+      try {
+        const rawList = JSON.parse(fileParser.result);
+        fullCourseList = rawList.map(entry => new CourseInfo(entry));
+        displayedCourses = [...fullCourseList];
+        document.getElementById('warningText').textContent = "";
+        buildFilterOptions();
+        showCourseSidebar();
+      } catch (error) {
+        document.getElementById('warningText').textContent = "Error: JSON file format incorrect.";
+      }
+    };
+
+    fileParser.readAsText(importedFile);
+  });
+
+  // Represents a course and its formatted info
+  class CourseInfo {
+    constructor(data) {
+      this.courseId = data.id;
+      this.courseTitle = data.title;
+      this.dept = data.department;
+      this.courseLevel = data.level;
+      this.creditVal = data.credits;
+      this.profName = data.instructor;
+      this.semesterTerm = data.semester;
+      this.courseDescription = data.description;
+    }
+
+    // Returns formatted HTML for the details panel
+    buildDetailHTML() {
+      return `
+        <h2><strong>${this.courseId}</strong></h2>
+        <p><strong>Title:</strong> ${this.courseTitle}</p>
+        <p><strong>Department:</strong> ${this.dept}</p>
+        <p><strong>Level:</strong> ${this.courseLevel}</p>
+        <p><strong>Credits:</strong> ${this.creditVal}</p>
+        <p><strong>Instructor:</strong> ${this.profName}</p>
+        <p><strong>Semester:</strong> ${this.semesterTerm}</p>
+        <p>${this.courseDescription}</p>
+      `;
+    }
+  }
+</script>
+
+</body>
+</html>
